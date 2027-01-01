@@ -54,50 +54,30 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 // TOKEN PRIVADO
 // ==========================================
 
-// CAMBIA SOLAMENTE LA SIGUIENTE CONTRASEÑA
-
-$tokenPrueba = getenv('STUDYAI_TOKEN') ?: '';
-
-$tokenRecibido = $_POST['token']
-    ?? $_SERVER['HTTP_X_STUDYAI_TOKEN']
-    ?? '';
-
-if (!is_string($tokenRecibido)) {
-
-    responder([
-        'estado' => 'error',
-        'mensaje' => 'Token no valido'
-    ], 400);
-
-}
-
-$tokenRecibido = trim($tokenRecibido);
+$tokenRecibido = $_POST['token'] ?? $_SERVER['HTTP_X_STUDYAI_TOKEN'] ?? '';
+$tokenPrueba = studyai_token();
 
 if (strlen($tokenPrueba) < 24) {
-
-    responder([
-        'estado' => 'error',
-        'mensaje' => 'Todavia no configuraste tu token privado'
-    ], 500);
-
+    responder(['estado' => 'error', 'mensaje' => 'Configura la contraseña privada del servidor'], 500);
 }
 
-if ($tokenRecibido === '') {
-
-    responder([
-        'estado' => 'error',
-        'mensaje' => 'El servidor no recibio el token'
-    ], 401);
-
-}
-
-if (!hash_equals($tokenPrueba, $tokenRecibido)) {
-
-    responder([
-        'estado' => 'error',
-        'mensaje' => 'El token ingresado es incorrecto'
-    ], 401);
-
+if ($tokenRecibido !== '') {
+    // Compatibilidad con la aplicación Android existente.
+    if (!is_string($tokenRecibido) || !hash_equals($tokenPrueba, trim($tokenRecibido))) {
+        responder(['estado' => 'error', 'mensaje' => 'El token ingresado es incorrecto'], 401);
+    }
+} else {
+    // La web usa una sesión y un token anti-CSRF, nunca la contraseña en JavaScript.
+    studyai_session();
+    if (!studyai_authenticated()) {
+        session_write_close();
+        responder(['estado' => 'error', 'mensaje' => 'Inicia sesión nuevamente'], 401);
+    }
+    if (!studyai_csrf_ok($_SERVER['HTTP_X_STUDYAI_CSRF'] ?? '')) {
+        session_write_close();
+        responder(['estado' => 'error', 'mensaje' => 'Sesión inválida. Recarga la página.'], 403);
+    }
+    session_write_close();
 }
 
 // ==========================================
